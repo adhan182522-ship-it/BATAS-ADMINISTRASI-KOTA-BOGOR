@@ -2,26 +2,213 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Peta Administrasi kecamatan Kota Bogor</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peta Administrasi Kota Bogor</title>
 
-    <link rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
-    <link rel="stylesheet" href="style.css">
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  background: #145c48;
+  color: white;
+  padding: 18px;
+}
+
+header h2 { margin: 0 0 6px; }
+
+header p { margin: 0; }
+
+#status {
+  padding: 10px;
+  font-size: 13px;
+}
+
+#map {
+  height: 82vh;
+  width: 100%;
+}
+
+.legend {
+  background: white;
+  padding: 12px;
+  border-radius: 8px;
+  line-height: 1.8;
+  box-shadow: 0 1px 8px #999;
+}
+
+.label-kecamatan {
+  font-weight: bold;
+  background: white;
+  border: 1px solid #555;
+  color: black;
+}
+</style>
 </head>
+
 <body>
 
 <header>
-    <h2>PETA ADMINISTRASI KOTA BOGOR</h2>
-    <p>Batas Wilayah Administrasi 6 Kecamatan</p>
+  <h2>PETA ADMINISTRASI KOTA BOGOR</h2>
+  <p>Batas Wilayah Administrasi 6 Kecamatan</p>
 </header>
+
+<div id="status">Memuat data peta...</div>
 
 <div id="map"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="script.js"></script>
 
+<script>
+
+// Membuat peta
+const map = L.map('map').setView([-6.597,106.806],12);
+
+// Basemap Esri
+L.tileLayer(
+'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+{
+  maxZoom: 19,
+  attribution: 'Tiles © Esri'
+}).addTo(map);
+
+// Warna kecamatan
+const warna = {
+  "Bogor Barat": "#36a2d6",
+  "Bogor Selatan": "#64ad62",
+  "Bogor Tengah": "#9874c8",
+  "Bogor Timur": "#df789b",
+  "Bogor Utara": "#d8b943",
+  "Tanah Sareal": "#e58b42"
+};
+
+// Sumber data batas administrasi
+const url =
+'https://services-ap1.arcgis.com/wYEzTTDGwSuQQW1R/ArcGIS/rest/services/Data_SIGAPP/FeatureServer/14/query';
+
+// Parameter GeoJSON
+const parameter = new URLSearchParams({
+  where: '1=1',
+  outFields: 'OBJECTID,WADMKC',
+  returnGeometry: 'true',
+  outSR: '4326',
+  f: 'geojson'
+});
+
+// Mengambil data
+fetch(url + '?' + parameter.toString())
+
+.then(response => {
+  if (!response.ok) {
+    throw new Error('HTTP ' + response.status);
+  }
+  return response.json();
+})
+
+.then(data => {
+
+  if (data.error) {
+    throw new Error(data.error.message);
+  }
+
+  if (!data.features || data.features.length === 0) {
+    throw new Error('Data kecamatan tidak ditemukan');
+  }
+
+  // Menampilkan batas kecamatan
+  const batas = L.geoJSON(data, {
+
+    style: function(feature) {
+      const nama = feature.properties.WADMKC;
+
+      return {
+        color: '#222222',
+        weight: 2,
+        fillColor: warna[nama] || '#999999',
+        fillOpacity: 0.55
+      };
+    },
+
+    onEachFeature: function(feature, layer) {
+
+      const nama = feature.properties.WADMKC;
+
+      layer.bindPopup(
+        '<b>Kecamatan ' + nama + '</b>'
+      );
+
+      layer.bindTooltip(nama, {
+        permanent: true,
+        direction: 'center',
+        className: 'label-kecamatan'
+      });
+
+      layer.on('mouseover', function() {
+        layer.setStyle({
+          weight: 4,
+          fillOpacity: 0.8
+        });
+      });
+
+      layer.on('mouseout', function() {
+        batas.resetStyle(layer);
+      });
+
+    }
+
+  }).addTo(map);
+
+  // Zoom otomatis ke wilayah Kota Bogor
+  map.fitBounds(batas.getBounds());
+
+  document.getElementById('status').innerHTML =
+    'Berhasil memuat ' + data.features.length +
+    ' poligon batas kecamatan.';
+
+  // Membuat legenda
+  const legenda = L.control({
+    position: 'bottomright'
+  });
+
+  legenda.onAdd = function() {
+
+    const div = L.DomUtil.create('div', 'legend');
+
+    div.innerHTML = '<b>LEGENDA KECAMATAN</b>';
+
+    Object.entries(warna).forEach(([nama, color]) => {
+      div.innerHTML +=
+        '<div><span style="' +
+        'display:inline-block;width:13px;height:13px;' +
+        'background:' + color +
+        ';margin-right:7px"></span>' +
+        nama + '</div>';
+    });
+
+    return div;
+  };
+
+  legenda.addTo(map);
+
+})
+
+.catch(error => {
+
+  console.error(error);
+
+  document.getElementById('status').innerHTML =
+    'Gagal memuat peta: ' + error.message;
+
+});
+
+</script>
 </body>
 </html>
